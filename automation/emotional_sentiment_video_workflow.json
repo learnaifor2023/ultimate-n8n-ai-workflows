@@ -1,0 +1,1007 @@
+{
+  "name": "情感视频自动化 - DeepSeek + MiniMax + Whisper + 剪映",
+  "nodes": [
+    {
+      "id": "98a6d70f-5e69-4f90-9af0-e8b0c94d1f73",
+      "name": "When clicking ‘Test workflow’",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -180,
+        260
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "8f91bbd5-5bcd-49c6-9f27-955dd192d08a",
+      "name": "Workflow Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        40,
+        260
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "config-topic",
+              "name": "topic",
+              "type": "string",
+              "value": "舒缓焦虑的夜间情绪疗愈故事"
+            },
+            {
+              "id": "config-audience",
+              "name": "targetAudience",
+              "type": "string",
+              "value": "25-35 岁正在加班的都市白领"
+            },
+            {
+              "id": "config-tone",
+              "name": "emotionalTone",
+              "type": "string",
+              "value": "温暖治愈"
+            },
+            {
+              "id": "config-language",
+              "name": "language",
+              "type": "string",
+              "value": "zh"
+            },
+            {
+              "id": "config-cta",
+              "name": "cta",
+              "type": "string",
+              "value": "关注我们获取更多情绪疗愈故事"
+            },
+            {
+              "id": "config-aspect",
+              "name": "videoAspectRatio",
+              "type": "string",
+              "value": "9:16"
+            },
+            {
+              "id": "config-maxchars",
+              "name": "maxScriptCharacters",
+              "type": "number",
+              "value": 360
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": false
+      }
+    },
+    {
+      "id": "1fda55bc-1ad0-4c33-9bee-32d363df238b",
+      "name": "Compose DeepSeek Prompt",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        260,
+        260
+      ],
+      "parameters": {
+        "functionCode": "return items.map(item => {\n  const maxChars = item.json.maxScriptCharacters || 360;\n  const topic = item.json.topic;\n  const audience = item.json.targetAudience;\n  const tone = item.json.emotionalTone;\n  const cta = item.json.cta;\n\n  const userPrompt = [\n    `主题: ${topic}`,\n    `目标观众: ${audience}`,\n    `情绪基调: ${tone}`,\n    '',\n    '请用中文产出富有画面感的短视频脚本，满足以下要求：',\n    '1. 输出 JSON 结构：{\"sections\":[{\"id\":1,\"label\":\"开场\",\"text\":\"\",\"emotion\":\"\"},...],\"full_script\":\"\",\"summary_en\":\"\"}',\n    `2. full_script 为 ${maxChars} 字以内的口播稿，分段之间用自然换行。`,\n    '3. sections 中每段 text 不超过 45 字，并给出 emotion 标签（如“安心”“希望”）。',\n    `4. summary_en 用英文概括脚本核心情绪，便于字幕时间轴对齐。`,\n    `5. 结尾融入 CTA：“${cta}”。`,\n    '6. 舞台画面以夜晚、治愈光影为灵感，方便随机背景视频替换。'\n  ].join('\n');\n\n  item.json.deepseekPayload = {\n    model: 'deepseek-chat',\n    temperature: 0.6,\n    top_p: 0.9,\n    messages: [\n      {\n        role: 'system',\n        content: 'You are a storytelling director specializing in emotionally resonant Mandarin short videos. Always respond in JSON unless told otherwise.'\n      },\n      {\n        role: 'user',\n        content: userPrompt\n      }\n    ]\n  };\n\n  return item;\n});"
+      }
+    },
+    {
+      "id": "a54ad87c-9815-4fdf-8e53-0d7c2aa476c2",
+      "name": "Retain Script Context",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        260,
+        440
+      ],
+      "parameters": {
+        "functionCode": "return items;"
+      }
+    },
+    {
+      "id": "1194fa64-5b6a-4f2d-9f9c-026d6afb75ba",
+      "name": "DeepSeek Chat Completion",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        260
+      ],
+      "parameters": {
+        "url": "https://api.deepseek.com/v1/chat/completions",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.deepseekPayload }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer <DEEPSEEK_API_KEY>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fef74d0e-70c8-4a17-99af-d5ec4d229fcc",
+      "name": "Merge DeepSeek Context",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        700,
+        260
+      ],
+      "parameters": {
+        "mode": "mergeByIndex",
+        "options": {}
+      }
+    },
+    {
+      "id": "be2ec8d7-418c-4a2a-8c5c-c274235a4913",
+      "name": "Extract Script",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        920,
+        260
+      ],
+      "parameters": {
+        "functionCode": "return items.map(item => {\n  const config = {\n    topic: item.json.topic,\n    targetAudience: item.json.targetAudience,\n    emotionalTone: item.json.emotionalTone,\n    language: item.json.language,\n    cta: item.json.cta,\n    videoAspectRatio: item.json.videoAspectRatio,\n    maxScriptCharacters: item.json.maxScriptCharacters\n  };\n\n  const rawContent = item.json.choices?.[0]?.message?.content ?? '';\n  let structured;\n  try {\n    structured = JSON.parse(rawContent);\n  } catch (error) {\n    structured = undefined;\n  }\n\n  const sections = Array.isArray(structured?.sections)\n    ? structured.sections\n    : rawContent\n        .split(/\n{2,}/)\n        .map((text, index) => ({\n          id: index + 1,\n          label: ['开场', '展开', '收尾'][index] || `部分 ${index + 1}`,\n          text: text.trim(),\n          emotion: ''\n        }))\n        .filter(section => section.text.length);\n\n  const script = (structured?.full_script || rawContent).trim();\n  const summaryEn = structured?.summary_en || structured?.summary || '';\n\n  return {\n    json: {\n      ...config,\n      sections,\n      script,\n      summary_en: summaryEn,\n      deepseekRaw: item.json\n    }\n  };\n});"
+      }
+    },
+    {
+      "id": "ac9f9a4e-f7c3-4ec6-8c57-eb0d4311ab9c",
+      "name": "Keep Audio Context",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        920,
+        440
+      ],
+      "parameters": {
+        "functionCode": "return items;"
+      }
+    },
+    {
+      "id": "6866ce12-9b0f-4bb2-8f33-66d2cc9d6f98",
+      "name": "MiniMax Emotional TTS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1140,
+        260
+      ],
+      "parameters": {
+        "url": "https://api.minimax.chat/v1/text_to_speech",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\"text\": $json.script, \"voice_id\": \"female-shaonv\", \"output_format\": \"mp3\", \"sample_rate\": 24000, \"speed\": 1, \"emotion\": $json.emotionalTone } }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer <MINIMAX_API_KEY>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4b9dc81a-4eba-4b49-87c1-dc8a9f3ee1b5",
+      "name": "Merge TTS Response",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        1360,
+        260
+      ],
+      "parameters": {
+        "mode": "mergeByIndex",
+        "options": {}
+      }
+    },
+    {
+      "id": "66a5a05b-4df2-4c41-8fd1-4d0d5cb918ed",
+      "name": "Decode MiniMax Audio",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        260
+      ],
+      "parameters": {
+        "functionCode": "return items.map(item => {\n  const config = {\n    topic: item.json.topic,\n    targetAudience: item.json.targetAudience,\n    emotionalTone: item.json.emotionalTone,\n    language: item.json.language,\n    cta: item.json.cta,\n    videoAspectRatio: item.json.videoAspectRatio,\n    maxScriptCharacters: item.json.maxScriptCharacters,\n    sections: item.json.sections,\n    script: item.json.script,\n    summary_en: item.json.summary_en,\n    deepseekRaw: item.json.deepseekRaw\n  };\n\n  const audioBase64 =\n    item.json.audio_base64 ||\n    item.json.data?.audio_base64 ||\n    item.json.data?.audio ||\n    item.json.output?.audio ||\n    item.json.result?.audio ||\n    '';\n\n  if (!audioBase64) {\n    throw new Error('MiniMax response missing audio data (expected base64 string).');\n  }\n\n  const audioBuffer = Buffer.from(audioBase64, 'base64');\n  const duration = item.json.data?.duration || item.json.duration || null;\n  const taskId = item.json.data?.task_id || item.json.task_id || null;\n\n  return {\n    json: {\n      ...config,\n      ttsResponse: item.json,\n      audioDurationSeconds: duration,\n      ttsTaskId: taskId\n    },\n    binary: {\n      audio: {\n        data: audioBuffer,\n        mimeType: 'audio/mpeg',\n        fileName: `sentiment-voice-${Date.now()}.mp3`\n      }\n    }\n  };\n});"
+      }
+    },
+    {
+      "id": "18edeaba-5840-41d6-b947-a0c2b9efd1ae",
+      "name": "Keep Whisper Context",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        440
+      ],
+      "parameters": {
+        "functionCode": "return items;"
+      }
+    },
+    {
+      "id": "ba07f8d0-2eb2-4fdc-9cd3-16de0cb3c0df",
+      "name": "Whisper Subtitle Extraction",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1820,
+        260
+      ],
+      "parameters": {
+        "url": "https://api.openai.com/v1/audio/transcriptions",
+        "method": "POST",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer <OPENAI_API_KEY>"
+            }
+          ]
+        },
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "model",
+              "value": "whisper-1"
+            },
+            {
+              "name": "response_format",
+              "value": "verbose_json"
+            },
+            {
+              "name": "timestamp_granularities[]",
+              "value": "segment"
+            },
+            {
+              "name": "language",
+              "value": "={{ $json.language }}"
+            },
+            {
+              "name": "file",
+              "parameterType": "formBinaryData",
+              "inputDataFieldName": "audio"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8c2ef7c-4f6e-4bd3-baf9-3d3be67c4f85",
+      "name": "Merge Whisper Output",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        2040,
+        260
+      ],
+      "parameters": {
+        "mode": "mergeByIndex",
+        "options": {}
+      }
+    },
+    {
+      "id": "9e6a86f0-016b-4fd1-92a8-9f3f4fa42b16",
+      "name": "Subtitle Timeline Formatter",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        2260,
+        260
+      ],
+      "parameters": {
+        "functionCode": "const formatTime = (value) => {\n  const seconds = Number(value || 0);\n  const hh = String(Math.floor(seconds / 3600)).padStart(2, '0');\n  const mm = String(Math.floor((seconds % 3600) / 60)).padStart(2, '0');\n  const ss = String(Math.floor(seconds % 60)).padStart(2, '0');\n  const ms = String(Math.round((seconds % 1) * 1000)).padStart(3, '0');\n  return `${hh}:${mm}:${ss},${ms}`;\n};\n\nreturn items.map(item => {\n  const config = {\n    topic: item.json.topic,\n    targetAudience: item.json.targetAudience,\n    emotionalTone: item.json.emotionalTone,\n    language: item.json.language,\n    cta: item.json.cta,\n    videoAspectRatio: item.json.videoAspectRatio,\n    maxScriptCharacters: item.json.maxScriptCharacters,\n    sections: item.json.sections,\n    script: item.json.script,\n    summary_en: item.json.summary_en,\n    deepseekRaw: item.json.deepseekRaw,\n    ttsResponse: item.json.ttsResponse,\n    audioDurationSeconds: item.json.audioDurationSeconds,\n    ttsTaskId: item.json.ttsTaskId\n  };\n\n  const whisper = item.json;\n  const segments = Array.isArray(whisper.segments)\n    ? whisper.segments\n    : Array.isArray(whisper.data?.segments)\n      ? whisper.data.segments\n      : [];\n\n  const subtitles = segments.map((segment, index) => ({\n    index: index + 1,\n    start: Number(segment.start ?? segment.timing?.start ?? 0),\n    end: Number(segment.end ?? segment.timing?.end ?? 0),\n    text: (segment.text || segment.caption || '').trim()\n  })).filter(entry => entry.text);\n\n  const subtitleSrt = subtitles\n    .map(entry => `${entry.index}\n${formatTime(entry.start)} --> ${formatTime(entry.end)}\n${entry.text}\n`)\n    .join('\n');\n\n  return {\n    json: {\n      ...config,\n      subtitles,\n      subtitleSrt,\n      whisperResponse: whisper\n    },\n    binary: item.binary\n  };\n});"
+      }
+    },
+    {
+      "id": "33d0547d-eed2-4c82-b6c7-deb1b4a75f68",
+      "name": "Prepare Video Library",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2480,
+        260
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "video-library",
+              "name": "videoLibrary",
+              "type": "json",
+              "value": "={{ [ { \"url\": \"https://cdn.pixabay.com/video/2021/05/27/74738-558221055_large.mp4\", \"label\": \"夜色城市航拍\", \"credit\": \"Pixabay\", \"templateId\": \"capcut-night-city\" }, { \"url\": \"https://cdn.coverr.co/videos/coverr-stars-over-mountains-5869/1080p.mp4\", \"label\": \"群山星空延时\", \"credit\": \"Coverr\", \"templateId\": \"capcut-starscape\" }, { \"url\": \"https://cdn.pixabay.com/video/2020/04/24/35953-411808495_large.mp4\", \"label\": \"海边黄昏慢镜\", \"credit\": \"Pixabay\", \"templateId\": \"capcut-sunset-coast\" } ] }}"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": true
+      }
+    },
+    {
+      "id": "67051bf1-534e-4dc1-9ac6-864aad9695cb",
+      "name": "Pick Random Video",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        2700,
+        260
+      ],
+      "parameters": {
+        "functionCode": "return items.map(item => {\n  const library = Array.isArray(item.json.videoLibrary) ? item.json.videoLibrary : [];\n  if (!library.length) {\n    throw new Error('Video library is empty. Add at least one asset.');\n  }\n  const selected = library[Math.floor(Math.random() * library.length)];\n  return {\n    json: {\n      ...item.json,\n      selectedVideo: selected\n    },\n    binary: item.binary\n  };\n});"
+      }
+    },
+    {
+      "id": "190e8e2f-4b23-4ce2-8a89-ad640c32c3a9",
+      "name": "Download Video Asset",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2920,
+        180
+      ],
+      "parameters": {
+        "url": "={{ $json.selectedVideo.url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "85d0ad5c-8531-4cb7-924d-4f96cace1804",
+      "name": "Keep Narrative Context",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        2920,
+        360
+      ],
+      "parameters": {
+        "functionCode": "return items;"
+      }
+    },
+    {
+      "id": "7a7ecf38-1de6-4cc7-9044-799982b39857",
+      "name": "Rename Video Binary",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        3140,
+        180
+      ],
+      "parameters": {
+        "functionCode": "return items.map(item => {\n  const binary = item.binary || {};\n  const videoBinary = binary.data || binary.video;\n  if (!videoBinary) {\n    throw new Error('Expected binary data property \"data\" from download.');\n  }\n  const updatedBinary = {\n    ...binary,\n    video: {\n      ...videoBinary,\n      fileName: videoBinary.fileName || `background-${Date.now()}.mp4`,\n      mimeType: videoBinary.mimeType || 'video/mp4'\n    }\n  };\n  delete updatedBinary.data;\n\n  return {\n    json: item.json,\n    binary: updatedBinary\n  };\n});"
+      }
+    },
+    {
+      "id": "48f76628-30ad-4b47-9208-7fb3113c5cde",
+      "name": "Merge Video Context",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        3360,
+        260
+      ],
+      "parameters": {
+        "mode": "mergeByIndex",
+        "options": {}
+      }
+    },
+    {
+      "id": "64d812c6-ed88-4af9-8451-671aa43d0b57",
+      "name": "Assemble Jianying Payload",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        3580,
+        260
+      ],
+      "parameters": {
+        "functionCode": "return items.map(item => {\n  const subtitles = item.json.subtitles || [];\n  const subtitleTimeline = subtitles.map(segment => ({\n    start: Number(segment.start ?? 0),\n    end: Number(segment.end ?? 0),\n    text: segment.text\n  }));\n\n  const selectedVideo = item.json.selectedVideo || {};\n\n  return {\n    json: {\n      topic: item.json.topic,\n      targetAudience: item.json.targetAudience,\n      emotionalTone: item.json.emotionalTone,\n      language: item.json.language,\n      cta: item.json.cta,\n      videoAspectRatio: item.json.videoAspectRatio,\n      maxScriptCharacters: item.json.maxScriptCharacters,\n      sections: item.json.sections,\n      script: item.json.script,\n      summary_en: item.json.summary_en,\n      subtitles: subtitleTimeline,\n      subtitleSrt: item.json.subtitleSrt,\n      selectedVideo,\n      audioDurationSeconds: item.json.audioDurationSeconds,\n      ttsTaskId: item.json.ttsTaskId,\n      whisperResponse: item.json.whisperResponse,\n      ttsResponse: item.json.ttsResponse,\n      deepseekRaw: item.json.deepseekRaw\n    },\n    binary: item.binary\n  };\n});"
+      }
+    },
+    {
+      "id": "db18cff4-0f1b-4e16-a64f-e3b59ed2f144",
+      "name": "Upload Audio to Jianying",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3800,
+        160
+      ],
+      "parameters": {
+        "url": "https://openapi.jianyingapp.com/openapi/v1/upload/audio",
+        "method": "POST",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer <JIAN_YING_API_KEY>"
+            }
+          ]
+        },
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "file",
+              "parameterType": "formBinaryData",
+              "inputDataFieldName": "audio"
+            },
+            {
+              "name": "asset_type",
+              "value": "audio"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "dc2d755c-dbe1-4a41-a351-e3f108079793",
+      "name": "Upload Video to Jianying",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3800,
+        360
+      ],
+      "parameters": {
+        "url": "https://openapi.jianyingapp.com/openapi/v1/upload/video",
+        "method": "POST",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer <JIAN_YING_API_KEY>"
+            }
+          ]
+        },
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "file",
+              "parameterType": "formBinaryData",
+              "inputDataFieldName": "video"
+            },
+            {
+              "name": "asset_type",
+              "value": "video"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "67d505de-f2a9-4e54-b961-43d4d6acdf24",
+      "name": "Merge Jianying Assets",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        4020,
+        260
+      ],
+      "parameters": {
+        "mode": "mergeByIndex",
+        "options": {}
+      }
+    },
+    {
+      "id": "2ba96fe2-2aa0-4113-ad78-fea4be4c0f0c",
+      "name": "Create Jianying Project",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4240,
+        260
+      ],
+      "parameters": {
+        "url": "https://openapi.jianyingapp.com/openapi/v1/project/create",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  project_name: `情感短视频_${$node[\"Assemble Jianying Payload\"].json.topic}`,\n  template_id: $node[\"Assemble Jianying Payload\"].json.selectedVideo?.templateId ?? 'CAPCUT_TEMPLATE_ID',\n  video_asset_id: $node[\"Upload Video to Jianying\"].json.asset_id ?? $node[\"Upload Video to Jianying\"].json.data?.asset_id ?? '',\n  audio_asset_id: $node[\"Upload Audio to Jianying\"].json.asset_id ?? $node[\"Upload Audio to Jianying\"].json.data?.asset_id ?? '',\n  aspect_ratio: $node[\"Assemble Jianying Payload\"].json.videoAspectRatio,\n  subtitles: $node[\"Assemble Jianying Payload\"].json.subtitles,\n  script: $node[\"Assemble Jianying Payload\"].json.script,\n  summary_en: $node[\"Assemble Jianying Payload\"].json.summary_en,\n  metadata: {\n    target_audience: $node[\"Assemble Jianying Payload\"].json.targetAudience,\n    emotional_tone: $node[\"Assemble Jianying Payload\"].json.emotionalTone,\n    random_video_source: $node[\"Assemble Jianying Payload\"].json.selectedVideo?.label ?? ''\n  }\n} }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer <JIAN_YING_API_KEY>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c9276f33-54fa-4c9b-b4d0-257a7b82d49f",
+      "name": "Summarize Workflow Output",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        4460,
+        260
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "summary-script",
+              "name": "script",
+              "type": "string",
+              "value": "={{ $node[\"Assemble Jianying Payload\"].json.script }}"
+            },
+            {
+              "id": "summary-video",
+              "name": "selectedVideo",
+              "type": "json",
+              "value": "={{ $node[\"Assemble Jianying Payload\"].json.selectedVideo }}"
+            },
+            {
+              "id": "summary-subtitles",
+              "name": "subtitles",
+              "type": "json",
+              "value": "={{ $node[\"Assemble Jianying Payload\"].json.subtitles }}"
+            },
+            {
+              "id": "summary-audio-asset",
+              "name": "audioAssetId",
+              "type": "string",
+              "value": "={{ $node[\"Upload Audio to Jianying\"].json.asset_id ?? $node[\"Upload Audio to Jianying\"].json.data?.asset_id ?? '' }}"
+            },
+            {
+              "id": "summary-video-asset",
+              "name": "videoAssetId",
+              "type": "string",
+              "value": "={{ $node[\"Upload Video to Jianying\"].json.asset_id ?? $node[\"Upload Video to Jianying\"].json.data?.asset_id ?? '' }}"
+            },
+            {
+              "id": "summary-project",
+              "name": "projectId",
+              "type": "string",
+              "value": "={{ $json.project_id ?? $json.data?.project_id ?? '' }}"
+            },
+            {
+              "id": "summary-project-url",
+              "name": "projectShareUrl",
+              "type": "string",
+              "value": "={{ $json.share_url ?? $json.data?.share_url ?? '' }}"
+            }
+          ]
+        },
+        "options": {},
+        "includeOtherFields": false
+      }
+    },
+    {
+      "id": "c3a3d9df-7c27-4bc1-8a19-7c57d720e2ea",
+      "name": "流程说明",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -180,
+        40
+      ],
+      "parameters": {
+        "color": 7,
+        "width": 420,
+        "height": 220,
+        "content": "## 情感短视频自动化\n1. DeepSeek 生成中文情感脚本\n2. MiniMax 输出情绪语音\n3. Whisper 生成含时间轴字幕\n4. 随机素材 + 剪映 API 合成"
+      }
+    },
+    {
+      "id": "9df82cd3-0dba-48d1-8897-84158d7b55ce",
+      "name": "DeepSeek 提示说明",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        260,
+        60
+      ],
+      "parameters": {
+        "color": 4,
+        "width": 360,
+        "height": 200,
+        "content": "### 文案生成\n- 结构化 JSON 输出 sections + full_script\n- 控制字数并附带情绪标签\n- 结尾自动带 CTA"
+      }
+    },
+    {
+      "id": "b9d91f49-8bd2-4b91-a9b1-9b40e89e5d39",
+      "name": "音频与字幕",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        60
+      ],
+      "parameters": {
+        "color": 6,
+        "width": 380,
+        "height": 220,
+        "content": "### TTS & STT\n- MiniMax TTS 输出情绪化配音\n- Whisper 返回 segment 时间轴\n- 保留 SRT 用于剪映字幕"
+      }
+    },
+    {
+      "id": "164ae88f-701d-4d8f-82b9-b1e2f15559cc",
+      "name": "剪映流程",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3760,
+        40
+      ],
+      "parameters": {
+        "color": 5,
+        "width": 420,
+        "height": 220,
+        "content": "### 剪映 OpenAPI\n- 上传音视频素材并获取 asset_id\n- 传入字幕时间线创建项目\n- 保留模板 ID 方便替换"
+      }
+    }
+  ],
+  "connections": {
+    "When clicking ‘Test workflow’": {
+      "main": [
+        [
+          {
+            "node": "Workflow Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Configuration": {
+      "main": [
+        [
+          {
+            "node": "Compose DeepSeek Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose DeepSeek Prompt": {
+      "main": [
+        [
+          {
+            "node": "DeepSeek Chat Completion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Retain Script Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retain Script Context": {
+      "main": [
+        [
+          {
+            "node": "Merge DeepSeek Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DeepSeek Chat Completion": {
+      "main": [
+        [
+          {
+            "node": "Merge DeepSeek Context",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge DeepSeek Context": {
+      "main": [
+        [
+          {
+            "node": "Extract Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Script": {
+      "main": [
+        [
+          {
+            "node": "MiniMax Emotional TTS",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Keep Audio Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep Audio Context": {
+      "main": [
+        [
+          {
+            "node": "Merge TTS Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MiniMax Emotional TTS": {
+      "main": [
+        [
+          {
+            "node": "Merge TTS Response",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge TTS Response": {
+      "main": [
+        [
+          {
+            "node": "Decode MiniMax Audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decode MiniMax Audio": {
+      "main": [
+        [
+          {
+            "node": "Whisper Subtitle Extraction",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Keep Whisper Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep Whisper Context": {
+      "main": [
+        [
+          {
+            "node": "Merge Whisper Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Whisper Subtitle Extraction": {
+      "main": [
+        [
+          {
+            "node": "Merge Whisper Output",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Whisper Output": {
+      "main": [
+        [
+          {
+            "node": "Subtitle Timeline Formatter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Subtitle Timeline Formatter": {
+      "main": [
+        [
+          {
+            "node": "Prepare Video Library",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Video Library": {
+      "main": [
+        [
+          {
+            "node": "Pick Random Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Random Video": {
+      "main": [
+        [
+          {
+            "node": "Download Video Asset",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Keep Narrative Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Video Asset": {
+      "main": [
+        [
+          {
+            "node": "Rename Video Binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rename Video Binary": {
+      "main": [
+        [
+          {
+            "node": "Merge Video Context",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Keep Narrative Context": {
+      "main": [
+        [
+          {
+            "node": "Merge Video Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Video Context": {
+      "main": [
+        [
+          {
+            "node": "Assemble Jianying Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assemble Jianying Payload": {
+      "main": [
+        [
+          {
+            "node": "Upload Audio to Jianying",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Upload Video to Jianying",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Audio to Jianying": {
+      "main": [
+        [
+          {
+            "node": "Merge Jianying Assets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Video to Jianying": {
+      "main": [
+        [
+          {
+            "node": "Merge Jianying Assets",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Jianying Assets": {
+      "main": [
+        [
+          {
+            "node": "Create Jianying Project",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Jianying Project": {
+      "main": [
+        [
+          {
+            "node": "Summarize Workflow Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Shanghai"
+  },
+  "pinData": {},
+  "active": false
+}
